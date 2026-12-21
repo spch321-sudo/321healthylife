@@ -75,6 +75,12 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
     var r = set().rate || 0;
     return (r >= 0 ? '+' : '') + (r * 5) + '%';
   }
+  /* sp1222：雲端一律用正常語速合成（快取鍵也固定 +0%，所有語速共用一份錄音）；
+     快慢改由手機端 playbackRate 調整（音調不變）。rateAttr() 只用來換算播放倍率。 */
+  function rateCloud() { return '+0%'; }
+  function rateF() { var f = 1 + (parseFloat(rateAttr()) || 0) / 100; return f < 0.5 ? 0.5 : (f > 2 ? 2 : f); }
+  function rateApply(a) { try { var f = rateF(); a.defaultPlaybackRate = f; a.playbackRate = f; a.preservesPitch = true; a.webkitPreservesPitch = true; } catch (e) {} }
+  function rateApplyAll() { try { if (AUP) for (var i = 0; i < AUP.length; i++) rateApply(AUP[i]); } catch (e) {} }
 
   /* ── 破音字表：繁體 pattern 自動展開簡體 ──────────────────────────────
    * 學神神學的教訓：SAYFIX 全是繁體 pattern，簡體模式下畫面文字已經是簡體，
@@ -253,7 +259,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
   function cacheHave(units, cb) {
     units = units || [];
     if (!units.length) return cb(0, 0);
-    var pre = voiceName() + '|' + rateAttr() + '|';
+    var pre = voiceName() + '|' + rateCloud() + '|';
     db(function (d) {
       if (!d) return cb(0, units.length);
       try {
@@ -298,7 +304,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
       headers: { 'Content-Type': 'application/json' },
       signal: ctrl ? ctrl.signal : undefined,
       body: JSON.stringify({
-        voice: voiceName(), rate: rateAttr(),
+        voice: voiceName(), rate: rateCloud(),
         sil: C.sil.s, silc: C.sil.c, sile: C.sil.e, text: text
       })
     }).then(function (res) {
@@ -312,7 +318,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
      失敗後 20 秒內（快取沒有的）其餘各段立刻放棄，改用裝置語音；按 ▶ 開新一輪時歸零。 */
   var DOWN_UNTIL = 0;
   function fetchAudio(piece, quick) {
-    var key = voiceName() + '|' + rateAttr() + '|' + piece;
+    var key = voiceName() + '|' + rateCloud() + '|' + piece;
     return new Promise(function (resolve, reject) {
       cacheGet(key, function (hit) {
         if (hit) return resolve(hit);
@@ -646,7 +652,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
     SPK.buffering = false;
     PL.i = k; SPK.i = k;
     var els = pair(), a = els[PL.cur];
-    a.src = URL.createObjectURL(b);
+    rateApply(a); a.src = URL.createObjectURL(b); rateApply(a);
     a.onended = function () {
       if (!PL || PL.tok !== SPK.tok) return;
       wdClear();
@@ -658,9 +664,9 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
       if (PL && PL.tok === SPK.tok) { PL.cur = 1 - PL.cur; playAt(k + 1); }
     };
     var p = a.play(); if (p && p['catch']) p['catch'](function () {});
-    wdArm(k, Math.max(15000, Math.round(speechText(PL.units[k]).length * 480 + 10000)));
+    wdArm(k, Math.max(15000, Math.round((speechText(PL.units[k]).length * 480 + 10000) / rateF())));
     a.onloadedmetadata = a.ondurationchange = function () {
-      if (PL && PL.tok === SPK.tok && PL.i === k && isFinite(a.duration) && a.duration > 0) wdArm(k, Math.round(a.duration * 1000 + 5000));
+      if (PL && PL.tok === SPK.tok && PL.i === k && isFinite(a.duration) && a.duration > 0) wdArm(k, Math.round(a.duration * 1000 / (a.playbackRate || 1) + 5000));
     };
     mark(PL.units[k]);
     mediaNow(k, PL.units.length);
@@ -669,7 +675,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
     var nb = PL.blobs[k + 1];
     if (nb) {
       var nx = els[1 - PL.cur];
-      try { nx.src = URL.createObjectURL(nb); nx.load(); } catch (e) {}
+      try { rateApply(nx); nx.src = URL.createObjectURL(nb); rateApply(nx); nx.load(); } catch (e) {}
     }
   }
 
@@ -689,7 +695,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
   function wdRearm() {   // 暫停後續播：用剩餘時間重新計時
     if (!PL) return;
     var a = current(), d = a && a.duration;
-    wdArm(PL.i, (d && isFinite(d)) ? Math.max(5000, Math.round((d - a.currentTime) * 1000 + 5000)) : 15000);
+    wdArm(PL.i, (d && isFinite(d)) ? Math.max(5000, Math.round((d - a.currentTime) * 1000 / (a.playbackRate || 1) + 5000)) : 15000);
   }
 
   /* ── 單段改用裝置語音：唸完回雲端 ── */
@@ -1098,6 +1104,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
     toggleFollow: toggleFollow,
     rebind: rebind,
     prefetch: prefetch,
+    applyRate: rateApplyAll,        /* sp1222：改語速時立刻套用到播放中的元素 */
     warmUp: warmUp,
     chunks: chunks,
     sanitize: sanitize,
@@ -1505,7 +1512,7 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
       if (!t || !t.getAttribute) return;
       if (t.getAttribute('data-x')) { closeOv('gxrSet'); return; }
       if (t.getAttribute('data-v')) { ST.voice = t.getAttribute('data-v'); keep(); draw(); return; }
-      if (t.getAttribute('data-r') != null) { ST.rate = parseInt(t.getAttribute('data-r'), 10); keep(); draw(); return; }
+      if (t.getAttribute('data-r') != null) { ST.rate = parseInt(t.getAttribute('data-r'), 10); keep(); try { TTS321.applyRate(); } catch (e) {} draw(); return; }
       if (t.getAttribute('data-h') != null) { ST.human = t.getAttribute('data-h') === '1' ? 1 : 0; keep(); draw(); return; }
       if (t.getAttribute('data-f') != null) { ST.follow = t.getAttribute('data-f') === '1' ? 1 : 0; keep(); draw(); return; }
       if (t.getAttribute('data-t')) { speakText(S3('平安，願神賜福給你。這是朗讀的聲音。', '平安，愿神赐福给你。这是朗读的声音。', 'Peace be with you. This is how the reading voice sounds.'), S3('試聽', '试听', 'Preview')); }
