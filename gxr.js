@@ -1171,9 +1171,10 @@ var TTS321 = (function () {   /* v1.5.0-rf1105：失敗回復（快速模式＋�
       yunjhe: { name: 'zh-TW-YunJheNeural', label: S3('雲哲', '云哲', ''), desc: S3('溫潤男聲', '温润男声', '') },
       yunfan: { name: 'zh-CN-Yunfan:DragonHDLatestNeural', label: S3('雲帆', '云帆', ''), desc: S3('高清男聲', '高清男声', '') },
       xiaochen: { name: 'zh-CN-Xiaochen:DragonHDLatestNeural', label: S3('曉辰', '晓辰', ''), desc: S3('高清女聲', '高清女声', '') }
-    }; DEFV = ZS ? 'yunfan' : 'yunjhe';
+    }; DEFV = 'xiaochen';   /* 繁、簡中文預設朗讀聲音：曉辰 */
   }
   if (!VOICES[ST.voice]) ST.voice = DEFV;
+  if (!EN && !ST.xc1224) { ST.voice = 'xiaochen'; ST.xc1224 = 1; keep(); }   /* 舊使用者一次性轉換，之後自選照舊 */
 
   /* ── 提示 ── */
   var tT = 0;
